@@ -1,17 +1,263 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-title>
-      Tab 1
-    </ion-title>
-  </ion-toolbar>
-</ion-header>
+<ion-content [fullscreen]="true" class="weather-content" 
+  [ngClass]="weatherData ? getWeatherTheme(weatherData.clima_actual.codigo_clima) : 'default-theme'">
+  
+  <ion-refresher slot="fixed" (ionRefresh)="refreshWeather($event)">
+    <ion-refresher-content></ion-refresher-content>
+  </ion-refresher>
 
-<ion-content [fullscreen]="true">
-  <ion-header collapse="condense">
-    <ion-toolbar>
-      <ion-title size="large">Tab 1</ion-title>
-    </ion-toolbar>
-  </ion-header>
+  <!-- Loading Skeleton -->
+  <div *ngIf="isLoading" class="loading-container">
+    <div class="skeleton-app">
+      <!-- Skeleton Header -->
+      <div class="skeleton-header">
+        <div class="skeleton-title"></div>
+      </div>
+      
+      <!-- Skeleton Current Weather Section -->
+      <div class="skeleton-current-weather">
+        <div class="skeleton-section-header">
+          <div class="skeleton-section-title"></div>
+          <div class="skeleton-section-date"></div>
+        </div>
+        
+        <div class="skeleton-weather-display">
+          <div class="skeleton-temp-large"></div>
+          <div class="skeleton-weather-icon"></div>
+        </div>
+        
+        <div class="skeleton-location"></div>
+      </div>
+      
+      <!-- Skeleton Forecast Tabs -->
+      <div class="skeleton-tabs">
+        <div class="skeleton-tab"></div>
+        <div class="skeleton-tab"></div>
+        <div class="skeleton-tab"></div>
+      </div>
+      
+      <!-- Skeleton Hourly Forecast -->
+      <div class="skeleton-hourly-forecast">
+        <div class="skeleton-forecast-card">
+          <div class="skeleton-time"></div>
+          <div class="skeleton-forecast-icon"></div>
+          <div class="skeleton-forecast-temp"></div>
+        </div>
+        <div class="skeleton-forecast-card">
+          <div class="skeleton-time"></div>
+          <div class="skeleton-forecast-icon"></div>
+          <div class="skeleton-forecast-temp"></div>
+        </div>
+        <div class="skeleton-forecast-card">
+          <div class="skeleton-time"></div>
+          <div class="skeleton-forecast-icon"></div>
+          <div class="skeleton-forecast-temp"></div>
+        </div>
+      </div>
+      
+      <!-- Skeleton Rain Chance Graph -->
+      <div class="skeleton-rain-chance">
+        <div class="skeleton-graph-title"></div>
+        <div class="skeleton-graph">
+          <div class="skeleton-graph-y-axis"></div>
+          <div class="skeleton-graph-content"></div>
+          <div class="skeleton-graph-x-axis"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 
-  <app-explore-container name="Tab 1 page"></app-explore-container>
+  <!-- Error - Solo se muestra si hay error Y no está cargando -->
+  <div *ngIf="error && !isLoading" class="error-container">
+    <ion-icon name="alert-circle-outline"></ion-icon>
+    <p class="error-message">{{ error }}</p>
+    <p class="error-help">Verifica tu conexión a internet e intenta nuevamente</p>
+    
+    <div class="error-buttons">
+      <ion-button (click)="getMyLocationWeather()" fill="solid" color="primary">
+        Reintentar
+      </ion-button>
+      
+      <ion-button (click)="resetApp()" fill="outline" color="medium" class="reset-button">
+        <ion-icon name="reload-outline" slot="start"></ion-icon>
+        Reiniciar App
+      </ion-button>
+    </div>
+  </div>
+
+  <!-- Weather App Main Content - Solo se muestra si hay datos Y no está cargando Y no hay error -->
+  <div *ngIf="weatherData && !isLoading && !error" class="weather-app-container">
+    
+    <!-- Header -->
+    <div class="weather-header">
+      <!--<div class="header-left">
+        <ion-icon name="menu-outline" class="menu-icon"></ion-icon>
+      </div>  -->
+      <div class="header-center">
+        <h1 class="app-title">Pronostico del Clima</h1>
+      </div>
+      <div class="header-right">
+        <!--<ion-button 
+          fill="clear" 
+          size="small" 
+          (click)="debugDataState()"
+          class="debug-button">
+          <ion-icon name="bug-outline"></ion-icon>
+        </ion-button> -->
+        <ion-button 
+          fill="clear" 
+          size="small" 
+          (click)="forceReloadAllData()"
+          [disabled]="isLoading"
+          class="reload-button">
+          <ion-icon name="refresh-outline"></ion-icon>
+        </ion-button>
+      </div>
+    </div>
+
+    <!-- Current Weather Section -->
+    <div class="current-weather-section">
+      <div class="section-header">
+        <h2 class="section-title">Hoy</h2>
+        <span class="section-date">{{ getCurrentDate() }}</span>
+      </div>
+      
+      <!-- Status Message -->
+      <div class="status-message" *ngIf="!isDataLoaded()">
+        <ion-icon name="information-circle-outline"></ion-icon>
+        <span>Cargando pronósticos...</span>
+        <ion-button 
+          fill="clear" 
+          size="small" 
+          (click)="forceReloadAllData()"
+          class="status-reload-button">
+          Recargar
+        </ion-button>
+      </div>
+      
+      <div class="weather-main-display">
+        <div class="temperature-display">
+          <span class="temp-number">{{ weatherData.clima_actual.temperatura | number:'1.0-0' }}</span>
+          <span class="temp-unit">°C</span>
+        </div>
+        <div class="weather-icon-large">
+          <ion-icon [name]="getMainWeatherIcon(weatherData.clima_actual.codigo_clima)"></ion-icon>
+        </div>
+      </div>
+      
+      <div class="location-info">
+        <ion-icon name="location-outline" class="location-icon"></ion-icon>
+        <span class="location-text">{{ cityName || 'Obteniendo ubicación...' }}</span>
+      </div>
+    </div>
+
+    <!-- Hourly Forecast Tabs -->
+    <div class="forecast-tabs">
+      <div class="tab-item" [class.active]="activeTab === 'hoy'" (click)="changeTab('hoy')">
+        <span>Hoy</span>
+      </div>
+      <div class="tab-item" [class.active]="activeTab === 'mañana'" (click)="changeTab('mañana')">
+        <span>Mañana</span>
+      </div>
+      <div class="tab-item" [class.active]="activeTab === 'semana'" (click)="changeTab('semana')">
+        <span>Próximos 7 Días</span>
+      </div>
+    </div>
+
+    <!-- Content based on active tab -->
+    
+    <!-- Tab: Hoy -->
+    <div *ngIf="activeTab === 'hoy'">
+      <div class="hourly-forecast">
+        <div *ngFor="let forecast of hourlyForecast" class="forecast-card">
+          <div class="forecast-time">{{ forecast.time }}</div>
+          <div class="forecast-icon">
+            <ion-icon [name]="forecast.icon"></ion-icon>
+          </div>
+          <div class="forecast-temp">{{ forecast.temperature }}°C</div>
+        </div>
+        
+        <!-- Mostrar mensaje si no hay datos -->
+        <div *ngIf="hourlyForecast.length === 0" class="forecast-loading">
+          <ion-icon name="time-outline"></ion-icon>
+          <span>Cargando pronóstico...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Mañana -->
+    <div *ngIf="activeTab === 'mañana'">
+      <div class="hourly-forecast">
+        <div *ngFor="let forecast of tomorrowForecast" class="forecast-card">
+          <div class="forecast-time">{{ forecast.time }}</div>
+          <div class="forecast-icon">
+            <ion-icon [name]="forecast.icon"></ion-icon>
+          </div>
+          <div class="forecast-temp">{{ forecast.temperature }}°C</div>
+        </div>
+        
+        <!-- Mostrar mensaje si no hay datos -->
+        <div *ngIf="tomorrowForecast.length === 0" class="forecast-loading">
+          <ion-icon name="time-outline"></ion-icon>
+          <span>Cargando pronóstico de mañana...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Semana -->
+    <div *ngIf="activeTab === 'semana'">
+      <div class="weekly-forecast">
+        <div *ngFor="let forecast of weeklyForecast" class="weekly-card">
+          <div class="weekly-day">{{ forecast.day }}</div>
+          <div class="weekly-date">{{ forecast.date }}</div>
+          <div class="weekly-icon">
+            <ion-icon [name]="forecast.icon"></ion-icon>
+          </div>
+          <div class="weekly-temp">{{ forecast.temperature }}°C</div>
+        </div>
+        
+        <!-- Mostrar mensaje si no hay datos -->
+        <div *ngIf="weeklyForecast.length === 0" class="forecast-loading">
+          <ion-icon name="calendar-outline"></ion-icon>
+          <span>Cargando pronóstico semanal...</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chance of Rain Graph -->
+    <div class="rain-chance-section">
+      <h3 class="rain-chance-title">Probabilidad de lluvia</h3>
+      <div class="rain-chance-graph">
+        <div class="graph-y-axis">
+          <span>Fuerte</span>
+          <span>Lluvioso</span>
+          <span>Soleado</span>
+        </div>
+        <div class="graph-content">
+          <div class="graph-line"></div>
+          <div class="graph-points">
+            <div *ngFor="let data of rainProbability; let i = index" 
+                 class="graph-point" 
+                 [class.active]="i === 2"
+                 [style.left]="(i * 20) + '%'"
+                 [style.background]="getProbabilityColor(data.probability)">
+            </div>
+          </div>
+        </div>
+        <div class="graph-x-axis">
+          <span *ngFor="let data of rainProbability">{{ data.time }}</span>
+        </div>
+      </div>
+      
+      <!-- Rain probability details -->
+      <div class="rain-probability-details">
+        <div *ngFor="let data of rainProbability" class="probability-item">
+          <span class="probability-time">{{ data.time }}</span>
+          <span class="probability-value">{{ data.probability | number:'1.1-1' }}%</span>
+          <span class="probability-level">{{ getProbabilityLevel(data.probability) }}</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
 </ion-content>
